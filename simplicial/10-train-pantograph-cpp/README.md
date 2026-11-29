@@ -7,6 +7,10 @@
 > **UI Cockpit**: Commander Split View  
 > **Core Concepts**: articulated pantograph, compliant catenary, aerodynamic uplift, active pneumatic force regulation, bypass and arcing.
 
+> **Needs**: Simplicial v0.1.0-beta.15 or later (simplicial#109: the run integrates Models and
+> continuous blocks with its solver). On an older Simplicial it still runs, each Model on a
+> solver of its own.
+
 ---
 
 ## 1. Overview
@@ -21,9 +25,28 @@ F_contact = max(0, k_w(z − z_w) + c_w(ż − ż_w))
 F_aero = ½·ρ·v²·C_L·A
 ```
 
-The Flow page is the **active pneumatic regulator**: a PI actuator holds the contact force in
-the 90–140 N window. The Station page shows the roof, articulated arm, contact strip, moving
+The head is a **Model**: its state $[z, \dot z]$ is what the run's solver integrates (Run › Run
+settings), the train's speed and distance being known functions of time. The Flow page is the
+**active pneumatic regulator**: a PI actuator, a digital controller sampled every clock step
+(1/60 s, a discrete block: simplicial#108), holds the contact force in the 90–140 N window. The
+Contact Probe, discrete too, counts the steps without contact and reports arcing. The Station page shows the roof, articulated arm, contact strip, moving
 wire/droppers and a force vector that turns green, amber or red.
+
+### Solver settings (Run › Run settings)
+
+- **The method changes the result.** At the end of the run the contact force is 111.65 N on
+  rk4, rk45, cvode and ida alike (they agree within 0.01 N), and 122.7 N on Euler, a first-order
+  method at the 1/60 s clock step.
+- **The tolerance changes nothing you can see**, and that is the physics. The regulator is a
+  digital controller sampled every 1/60 s, so every solver step stops at its samples. Inside a
+  1/60 s step the head's motion (about 8.7 rad/s) is smooth enough that rk45 meets any rtol on
+  its first try: rtol 1e-1 and 1e-10 give the same force within 1e-3 N.
+- **It runs live, in real time.** You flip the bypass and tune `target_force` while it runs, so
+  Simplicial paces it at 1× instead of as fast as it can (simplicial#106).
+
+The Contact Probe, a discrete block too, counts the steps without contact and logs arcing. The
+pantograph's own `losses` and `arcing` outputs are gone: a flow that wired them should read the
+probe's `losses` instead.
 
 ### Bypass for arcing
 
@@ -64,7 +87,7 @@ paperboat run 10
 
 ```text
 10-train-pantograph-cpp/
-├── station.toml          # format = 0, port 51310, solver = rk4
+├── station.toml          # format = 0, port 51310
 ├── descriptor.toml       # station object, regulator graph, variables
 ├── CMakeLists.txt        # native C++ linking paperboat::core
 ├── main.cpp              # paperboat::main

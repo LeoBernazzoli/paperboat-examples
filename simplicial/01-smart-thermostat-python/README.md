@@ -7,6 +7,10 @@
 > **UI Cockpit**: Navigator Mode  
 > **Core Concepts**: Continuous ODE clock flow, scalar signal wiring, Board Wave Plot, `station.toml` (format = 0).
 
+> **Needs**: Simplicial v0.1.0-beta.15 or later (simplicial#109: the run integrates Models and
+> continuous blocks with its solver). On an older Simplicial it still runs, each Model on a
+> solver of its own.
+
 ---
 
 ## 1. Overview & Physics
@@ -35,7 +39,7 @@ Navigate to `http://localhost:30471/?station=ws://localhost:51301`.
 ### 2.1 The Navigator Mode
 Paperboat opens in **Navigator Mode**, designed for clean signal flow observation:
 1. **Flow Canvas**: Notice the starter graph:
-   - `Room Sensor`: Reads indoor and outdoor temperature.
+   - `Living Room`: the room itself (a Model): its indoor and outdoor temperature, and the heater power it takes.
    - `Constant`: The target setpoint ($21.0^\circ\text{C}$).
    - `Subtract`: Computes error $e = T_{\text{target}} - T_{\text{room}}$.
    - `Threshold`: Evaluates if $e > 0$, outputting $1.0$ (ON) or $0.0$ (OFF).
@@ -67,8 +71,8 @@ The station directory contains:
 ├── station.py            # The station file: registers the room and the blocks (paperboat_runtime)
 ├── domain/
 │   ├── __init__.py
-│   ├── state.py          # RoomThermostat, the room (a station object) & its 3D entities
-│   └── blocks.py         # RoomSensor and HeaterActuator blocks
+│   ├── state.py          # RoomThermostat, the room (a Model: its derivatives) & its 3D entities
+│   └── blocks.py         # HeaterActuator, the thermostat's relay
 ├── expected.json         # Headless golden verification baseline
 ├── example.toml          # how the golden harness runs it (docs/golden.md)
 └── README.md
@@ -105,14 +109,26 @@ leases (a container, or a process on the host). `station.py` registers each type
 a definition (Simplicial's docs/stations.rst):
 
 ```python
-pb.register("room", RoomThermostat, definition={"base": "object", "props": {"open_window": False}})
-pb.register("heater", HeaterActuator, definition={"inputs": ["cmd"]})
-pb.register("room_sensor", RoomSensor, definition={"kind": "source", "outputs": ["t_room", "t_amb"]})
+pb.register("room", RoomThermostat, definition={"base": "model", "props": {"open_window": False},
+                                                "block": {"inputs": ["power"], "outputs": ["t_room", "t_amb"]}})
+pb.register("heater", HeaterActuator, definition={"inputs": ["cmd"], "outputs": ["power"]})
 ```
 
-The room is a station object (`[station] objects` in the descriptor): the engine makes one per
-run and steps it after each pass of the Flow, and the sensor and heater reach it through
-`state.room()`. When the run is done the Console shows its final `t_room` and `t_amb`.
+The room is a **Model** (`[station] objects` in the descriptor): its state is the room's
+temperature and the window's opening, and `derivatives(t, x, inputs)` gives their rates. The
+run's solver integrates them (Run › Run settings: the method and its tolerances), so the room
+follows whatever solver you pick, Euler by default here. Its linked block on the Flow gives
+`t_room` and `t_amb` and takes the heater's `power`.
+
+The heater is a **discrete** block (simplicial#108): it samples the thermostat's command each
+clock step (0.05 s) and holds the power until the next, as a real thermostat's relay does. A
+bang-bang switch evaluated inside the solver's steps would chatter at the setpoint. When the run is
+done the Console shows the room's final `t_room` and `t_amb`.
+
+**Solver settings** (Run › Run settings): the room is one slow first-order state behind a relay
+sampled every 0.05 s, so neither setting changes what you see. T(20) is 21.0436 °C on Euler
+(the default) and 21.0423 °C on rk4, and rk45 at any rtol gives rk4's value. The `room_sensor`
+block of earlier versions is gone: the room's own block gives `t_room` and `t_amb`.
 
 ### 3.3 Running Headless & Verifying
 Verify this station from the command line without opening a browser (it needs `paperboatd`,
