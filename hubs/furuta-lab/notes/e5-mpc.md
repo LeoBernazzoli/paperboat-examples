@@ -20,7 +20,7 @@ $$
 $$
 
 on the identified model linearized at the upright and discretized at 5 ms (`flows/mpc.json`, written
-by `tools/make_runs.jl`). It sees the deviation from the plan, $x - x_{ref}$, with $r = 0$, and its
+by [[tools/make_runs.jl]]). It sees the deviation from the plan, $x - x_{ref}$, with $r = 0$, and its
 $u$ adds to the feedforward; its bounds are the ±4 V the plan leaves. Same $Q$ and $R$ as the LQR. It
 outputs the $u$ it solved at the previous step, then solves for the next: 5 ms late, on top of the
 amplifier's own lag.
@@ -41,7 +41,7 @@ poor $u$ and the pendulum falls in the first second. Scaling $Q$ and $R$ didn't 
 
 N = 80 (0.4 s) kept: the longest the block's solver still handles.
 
-**Flow**: `flows/mpc.psf`. **Run**: `runs/2026-11-23_e5-mpc/run.csv` (at 5 ms).
+**Flow**: [[flows/mpc.psf]]. **Run**: [[runs/2026-11-23_e5-mpc/run.csv]] (at 5 ms).
 
 ## Result
 
@@ -52,6 +52,8 @@ N = 80 (0.4 s) kept: the longest the block's solver still handles.
 | RMS θ − θ_ref | 8.55° | 1.99° | **3.16°** |
 | max \|θ\| | 85.6° | 68.6° | **69.3°** |
 | saturated | 5.9 % | 0 | **0** |
+
+The figures of merit, by [[tools/notebook.jl]]:
 
 ```julia
 include("../tools/notebook.jl")
