@@ -4,7 +4,7 @@
 // Both apps find each other through /tmp/paperboat-runtime, shared by every Paperboat on the machine: with another
 // Paperboat's apps there, these fail saying so (or are left out with JOURNEYS_SKIP=together), never reach into them.
 import {spawn} from 'node:child_process';
-import {mkdirSync, writeFileSync} from 'node:fs';
+import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import type {ElectronApplication, Page, TestInfo} from '@playwright/test';
 import {atMost, bin, browserLog, env, examples, expect, knownBug, needsMachineToItself, openFolder, root, sh, shot, test, versionOf, windowAt, type App} from './lib.ts';
@@ -107,4 +107,35 @@ test('My Hub: knobs.jl run in Julix shows drive and tone_hz in Simplicial with n
   await expect(fromJulix).toContainText('drive', {timeout: 60_000});
   await expect(fromJulix).toContainText('tone_hz');
   await shot(page, info);
+});
+
+// Morph mode (paperboat-ui#116): a file another app opens (apps.toml `opens`) turns the window into that app; with
+// Settings › General › Open other apps' files: New window, it opens in a window of its own as before.
+test('a .md clicked in Julix turns the window into Malachite; New window opens a second window', async ({open, launcher}, info) => {
+  test.setTimeout(300_000);
+  const lab = join(root, 'work', 'morph');
+  mkdirSync(join(lab, '.malachite'), {recursive: true});
+  writeFileSync(join(lab, '.malachite', 'hub.toml'), 'id = "h_morphjourney"\nname = "morph"\nschema = 3\n');
+  writeFileSync(join(lab, 'step.md'), '# Step response\n\nThe tank settles in 40 s.\n');
+  writeFileSync(join(lab, 'fit.jl'), 'k = 2.5\n');
+  knownBug('paperboat-ui#116', 'morph mode is in no release yet');
+  const julix = await openFolder(launcher, await open('julix'), lab);
+  const windows = launcher.windows().length;
+  await julix.getByRole('treeitem', {name: /^step\.md/}).click();
+  // the same window, now Malachite's page at the file, the note shown
+  await expect.poll(() => julix.url(), {timeout: 60_000}).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/\?open=step\.md/);
+  await expect(julix).toHaveTitle(/Malachite/, {timeout: 60_000});
+  await expect(julix.getByRole('region', {name: 'Note'})).toContainText('The tank settles in 40 s', {timeout: 60_000});
+  expect(launcher.windows()).toHaveLength(windows);
+  await shot(julix, info, 'morphed');
+
+  // New window: today's way, a window of its own
+  writeFileSync(join(env.PAPERBOAT_HOME, 'settings.json'), JSON.stringify({version: 1, open: 'window'}));
+  const second = await openFolder(launcher, await open('julix'), lab);
+  const old = new Set(launcher.windows()), since = browserLog().length;
+  await second.getByRole('treeitem', {name: /^step\.md/}).click();
+  const {page} = await windowAt(launcher, /127\.0\.0\.1:\d+\/\?open=step\.md/, {since, title: 'Malachite', timeout: 60_000, old});
+  expect(second.url()).not.toMatch(/open=step\.md/);  // Julix stays in its window
+  await shot(page, info, 'new-window');
+  rmSync(join(env.PAPERBOAT_HOME, 'settings.json'), {force: true});  // the next journeys as a new user has it
 });
