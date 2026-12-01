@@ -4,7 +4,7 @@
 // Both apps find each other through /tmp/paperboat-runtime, shared by every Paperboat on the machine: with another
 // Paperboat's apps there, these fail saying so (or are left out with JOURNEYS_SKIP=together), never reach into them.
 import {spawn} from 'node:child_process';
-import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import type {ElectronApplication, Page, TestInfo} from '@playwright/test';
 import {atMost, bin, browserLog, env, examples, expect, knownBug, needsMachineToItself, openFolder, root, sh, shot, test, versionOf, windowAt, type App} from './lib.ts';
@@ -129,13 +129,18 @@ test('a .md clicked in Julix turns the window into Malachite; New window opens a
   expect(launcher.windows()).toHaveLength(windows);
   await shot(julix, info, 'morphed');
 
-  // New window: today's way, a window of its own
-  writeFileSync(join(env.PAPERBOAT_HOME, 'settings.json'), JSON.stringify({version: 1, open: 'window'}));
-  const second = await openFolder(launcher, await open('julix'), lab);
-  const old = new Set(launcher.windows()), since = browserLog().length;
-  await second.getByRole('treeitem', {name: /^step\.md/}).click();
-  const {page} = await windowAt(launcher, /127\.0\.0\.1:\d+\/\?open=step\.md/, {since, title: 'Malachite', timeout: 60_000, old});
-  expect(second.url()).not.toMatch(/open=step\.md/);  // Julix stays in its window
-  await shot(page, info, 'new-window');
-  rmSync(join(env.PAPERBOAT_HOME, 'settings.json'), {force: true});  // the next journeys as a new user has it
+  // New window: today's way, a window of its own. settings.json as it was after, pass or fail
+  const settings = join(env.PAPERBOAT_HOME, 'settings.json'), was = existsSync(settings) ? readFileSync(settings, 'utf8') : null;
+  writeFileSync(settings, JSON.stringify({...(was ? JSON.parse(was) : {version: 1}), open: 'window'}));
+  try {
+    const second = await openFolder(launcher, await open('julix'), lab);
+    const old = new Set(launcher.windows()), since = browserLog().length;
+    await second.getByRole('treeitem', {name: /^step\.md/}).click();
+    const {page} = await windowAt(launcher, /127\.0\.0\.1:\d+\/\?open=step\.md/, {since, title: 'Malachite', timeout: 60_000, old});
+    expect(second.url()).not.toMatch(/open=step\.md/);  // Julix stays in its window
+    await shot(page, info, 'new-window');
+  } finally {
+    if (was === null) rmSync(settings, {force: true});
+    else writeFileSync(settings, was);
+  }
 });
