@@ -252,3 +252,25 @@ export const test = base.extend<{open: (app: App) => Promise<Page>}, Fixtures>({
   },
 });
 export {expect};
+
+// Malachite's note, as the build draws it: one mode (Blocks, malachite#141), or up to 0.1.7 Read, Live and Edit.
+// The journeys take either, so a release of either passes them, whatever order the releases and pins move in.
+/** Whether this Malachite is one-mode: its note open, is it drawn by Blocks (`.pm-doc`) rather than CodeMirror? */
+export async function oneMode(page: Page) {
+  await page.locator('.pm-doc, .note .cm-content').first().waitFor();
+  return (await page.locator('.pm-doc').count()) > 0;
+}
+/** The note's Markdown in CodeMirror: Ctrl K › Edit source in one mode (true), else Live's editor already is (false). */
+export async function noteSource(page: Page) {
+  if (!await oneMode(page)) return false;
+  await page.keyboard.press('Control+K');
+  await page.keyboard.type('Edit source');
+  await page.keyboard.press('Enter');
+  await page.locator('.note .cm-content').first().waitFor();
+  return true;
+}
+/** Read's whole-note view where the build has one (one mode draws the whole note already). */
+export async function readView(page: Page) {
+  const read = page.getByRole('radio', {name: 'Read', exact: true});
+  if (!await oneMode(page) && await read.count()) await read.click();
+}

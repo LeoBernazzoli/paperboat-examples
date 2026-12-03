@@ -31,7 +31,7 @@ async function cells(launcher: ElectronApplication, open: (app: 'malachite') => 
   writeFileSync(join(hub, 'cells.md'), NOTE);
   const page = await openFolder(launcher, await open('malachite'), hub);
   await page.getByRole('treeitem', {name: /cells\.md/}).click();
-  const note = page.getByRole('textbox', {name: /Markdown/});
+  const note = page.getByRole('textbox', {name: /Markdown|the note/});   // Live's editor, or one mode's note (malachite#141)
   return {page, note, run: (i: number) => note.getByRole('button', {name: 'Run', exact: true}).nth(i)};
 }
 
@@ -79,8 +79,8 @@ test('a note: a table cell edits in place, a diagram gets a box; both are kept a
   const page = await openFolder(launcher, await open('malachite'), hub);
   await page.getByRole('treeitem', {name: /tools\.md/}).click();
 
-  // the table is a grid in Live: a cell typed in, the note still an aligned pipe table
-  const grid = page.locator('.cm-table table');
+  // the table is a grid in the note (Live's, or Blocks' in one mode): a cell typed in, the note still an aligned pipe table
+  const grid = page.locator('.cm-table table, .pm-grid table').first();
   await grid.locator('td').first().click();
   await page.keyboard.press('End');
   await page.keyboard.type(' to the line');
@@ -103,7 +103,7 @@ test('a note: a table cell edits in place, a diagram gets a box; both are kept a
   // after a reload: the cell and the box are there
   await page.reload();
   await page.getByRole('treeitem', {name: /tools\.md/}).click();
-  await expect(page.locator('.cm-table td').first()).toHaveText('Fill to the line');
+  await expect(page.locator('.cm-table td, .pm-grid td').first()).toHaveText('Fill to the line');
   await page.locator('.dg-fig').getByRole('button', {name: 'Edit'}).click();
   await expect(page.locator('.dg-surf .dg-n', {hasText: 'Drain'})).toBeVisible();
   await shot(page, info);

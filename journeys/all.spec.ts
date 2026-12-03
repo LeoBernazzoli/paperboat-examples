@@ -71,6 +71,15 @@ test('an example is read-only: the banner says so, an edit is refused, Copy give
   await expect(banner).toContainText('read-only');
 
   await EXAMPLE[app()].edit(ex);
+  if (app() === 'malachite') await ex.locator('.pm-doc, .note .cm-content').first().waitFor();   // the note drawn
+  // one mode's note (malachite#141): nothing to type in, and typing changes nothing
+  const doc = ex.locator('.pm-doc').first();
+  if (await doc.count()) {
+    await expect(doc).toHaveAttribute('contenteditable', 'false');
+    await doc.click();
+    await ex.keyboard.type('changed');
+    await ex.keyboard.press('Control+S');
+  }
   const code = ex.locator('.cm-content').first();
   if (await code.count()) {
     await expect(code).toHaveAttribute('aria-readonly', 'true');
