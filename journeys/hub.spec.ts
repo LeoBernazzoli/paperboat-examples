@@ -4,7 +4,7 @@
 import {existsSync, mkdirSync, readFileSync, rmSync} from 'node:fs';
 import {join} from 'node:path';
 import type {Page} from '@playwright/test';
-import {browserLog, examples, expect, knownBug, label, needsMachineToItself, openFolder, pick, root, sh, shot, test, windowAt, type App} from './lib.ts';
+import {browserLog, examples, expect, knownBug, label, needsMachineToItself, openFolder, pick, readView, root, sh, shot, test, type App, windowAt} from './lib.ts';
 
 const hub = join(examples, 'hubs/my-hub');
 const app = () => test.info().project.metadata.app as App;
@@ -97,8 +97,8 @@ test('My Hub opens read-only, and its tutorial step works', async ({open, launch
     await expect(banner(mine)).toHaveCount(0);
     await mine.getByRole('treeitem', {name: /start-here/}).click();
 
-    const grid = mine.locator('.cm-table table');
-    const text = (await mine.locator('.cm-content').first().boundingBox())!;
+    const grid = mine.locator('.cm-table table, .pm-grid table').first();   // Live's grid, or one mode's (malachite#141)
+    const text = (await mine.locator('.note .cm-content, .pm-doc').first().boundingBox())!;
     await mine.mouse.move(text.x + text.width / 2, text.y + 200);
     await expect(async () => {   // the editor draws the lines in view: scroll down to the table
       if (!await grid.count()) await mine.mouse.wheel(0, 400);
@@ -109,8 +109,8 @@ test('My Hub opens read-only, and its tutorial step works', async ({open, launch
     await mine.keyboard.type(' (done)');
     await expect.poll(() => readFileSync(join(copy, 'start-here.md'), 'utf8'), {message: 'the cell saved'}).toContain('| Numerics homework 4 (done) |');
 
-    await mine.getByRole('radio', {name: 'Read', exact: true}).click();
-    await mine.locator('a.wl.miss', {hasText: 'reading-list'}).click();   // the link in the text: not written yet
+    await readView(mine);
+    await mine.locator('a.wl.miss, .pm-doc .miss', {hasText: 'reading-list'}).first().click();   // the link in the text: not written yet
     await expect.poll(() => existsSync(join(copy, 'reading-list.md')), {message: 'reading-list.md created', timeout: 30_000}).toBe(true);
 
     await mine.getByRole('treeitem', {name: /pedal\.md/}).click();
@@ -154,8 +154,8 @@ test('My Hub: a note embeds its flow and a part of it; a CSV, a model and a note
   const page = await openFolder(launcher, await open('malachite'), hub);
   knownBug('malachite#103, malachite#104', 'flow, CSV, Modelica and note embeds (malachite#105, #106) are newer than this Malachite', {malachite: '0.1.0-beta.20'});
   // tutorial step 2: balcony.md embeds watering.psf, then its frame "Each pot"
-  // in Read: the whole note at once (Live draws only the lines in view)
-  const read = async (note: RegExp) => { await page.getByRole('treeitem', {name: note}).click(); await page.getByRole('radio', {name: 'Read', exact: true}).click(); };
+  // the whole note at once: Read (Live draws only the lines in view), or the note in one mode (malachite#141)
+  const read = async (note: RegExp) => { await page.getByRole('treeitem', {name: note}).click(); await readView(page); };
   await read(/balcony\.md/);
   const flow = page.getByRole('group', {name: /^Flow .*watering\.psf$/});
   await expect(flow).toBeVisible({timeout: 30_000});
@@ -172,7 +172,7 @@ test('My Hub: a note embeds its flow and a part of it; a CSV, a model and a note
   await read(/2026-11-28\.md/);
   await expect(page.getByText('Pearson', {exact: false}).first()).toBeVisible({timeout: 30_000});
   await read(/hw2\.md/);
-  const plot = page.locator('.file-slot svg, .file-slot canvas').first();
+  const plot = page.locator('.file-slot svg, .file-slot canvas, .pm-embed .csvplot svg, .pm-embed .csvplot canvas').first();
   await expect(plot).toBeVisible({timeout: 30_000});
   await plot.scrollIntoViewIfNeeded();
   await shot(page, info);
