@@ -38,7 +38,7 @@ test('Vim from Settings: one mode row under the code, insert mode, :w saves; Edi
   mkdirSync(dir, {recursive: true});
   writeFileSync(file, text);
   const page = await openFolder(launcher, await open(app), dir);
-  const inPane = pane && await edit(page) !== false;   // false: the editor scrolls itself, not its pane
+  const opened = await edit(page), inPane = !!pane && opened !== false;   // false: the editor scrolls itself, not its pane
   const code = page.locator('.cm-editor').filter({has: page.locator('.cm-content[contenteditable="true"]')}).first();
   await code.waitFor();
 
